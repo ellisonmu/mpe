@@ -11,9 +11,11 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-WER_CSV = os.path.join("experiment_results", "pulse_sweep.csv")
-BITRATE_CSV = os.path.join("experiment_results", "pulse_sweep_bitrate.csv")
-OUT_PNG = os.path.join("experiment_results", "wer_vs_bitrate_plot.png")
+RESULTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "experiment_results")
+WER_CSV = os.path.join(RESULTS_DIR, "pulse_sweep.csv")
+BITRATE_CSV = os.path.join(RESULTS_DIR, "pulse_sweep_bitrate.csv")
+OUT_PNG = os.path.join(RESULTS_DIR, "wer_vs_bitrate_plot.png")
 
 COLORS = {
     "omp": "#2a78d6",

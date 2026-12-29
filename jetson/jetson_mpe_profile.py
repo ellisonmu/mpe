@@ -24,6 +24,9 @@ THREADS = _pin_threads()
 import numpy as np
 import soundfile as sf
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(REPO_ROOT, "pipeline"))
 from synth_core import (SR, FRAME_MS, L, GAMMA, DENSE_NAME, METHODS,
                         method_fn, synthesize_mpe)
 
@@ -290,10 +293,10 @@ def summarize_across_runs(rows):
     return out
 
 def parse_args():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0],
+    ap = argparse.ArgumentParser(description="Profile MPE search latency, throughput and energy.",
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--audio", nargs="+", default=["input/input.wav"],
-                    help="audio file(s) or glob(s); concatenated (default: input/input.wav)")
+    ap.add_argument("--audio", nargs="+", default=[os.path.join(REPO_ROOT, "demo", "input", "input.wav")],
+                    help="audio file(s) or glob(s); concatenated (default: demo/input/input.wav)")
     ap.add_argument("--max-seconds", type=float, default=None,
                     help="truncate the concatenated audio to this many seconds")
     ap.add_argument("--algos", type=str, default=",".join(METHODS),
@@ -320,8 +323,8 @@ def parse_args():
     ap.add_argument("--p", type=int, default=16, help="LPC order (default: 16)")
     ap.add_argument("--gamma", type=float, default=GAMMA,
                     help=f"perceptual weighting factor (default: {GAMMA})")
-    ap.add_argument("--out-prefix", type=str, default="jetson_mpe_profiling",
-                    help="output CSV prefix (default: jetson_mpe_profiling)")
+    ap.add_argument("--out-prefix", type=str, default=os.path.join(HERE, "jetson_mpe_profiling"),
+                    help="output CSV prefix (default: jetson/jetson_mpe_profiling)")
     ap.add_argument("--smoke", action="store_true",
                     help="tiny warmup/iters/repeats for a quick desktop sanity check")
     args = ap.parse_args()

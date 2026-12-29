@@ -1,18 +1,22 @@
 import os
+import sys
 import librosa
 import numpy as np
 from scipy.signal import lfilter
-from algorithms import omp, lst, gclst
 import soundfile as sf
-from demo.plotting import visualize
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "pipeline"))
+from algorithms import omp, lst, gclst
+from plotting import visualize
 
 def save(audio, label, sr):
-    folder = label
+    folder = os.path.join(HERE, label)
     os.makedirs(folder, exist_ok=True)
     sf.write(os.path.join(folder, f"{label}.wav"), audio, sr)
-    visualize(audio, label, sr=sr)
+    visualize(audio, label, sr=sr, out_dir=HERE)
 
-x, sr = librosa.load("Achird.wav", sr=16000)
+x, sr = librosa.load(os.path.join(HERE, "Achird.wav"), sr=16000)
 duration = 3
 x = x[:3*sr]
 save(x, "input", sr)

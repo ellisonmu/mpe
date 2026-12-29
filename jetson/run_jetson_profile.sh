@@ -4,9 +4,9 @@
 # Puts the board in a fixed, reproducible state, then runs
 # jetson_mpe_profile.py pinned to a single Cortex-A57 core.
 #
-#   ./run_jetson_profile.sh                      # defaults below
-#   ./run_jetson_profile.sh --repeats 40         # any flag is passed through
-#   CORE=4 ./run_jetson_profile.sh               # pick a different A57 core
+#   ./jetson/run_jetson_profile.sh               # defaults below
+#   ./jetson/run_jetson_profile.sh --repeats 40  # any flag is passed through
+#   CORE=4 ./jetson/run_jetson_profile.sh        # pick a different A57 core
 #
 #   nvpmodel -m 0 + jetson_clocks   locks clocks, so DVFS and thermal ramp do
 #                                   not make the first repeat differ from the last
@@ -22,15 +22,17 @@
 #                                   would flatter OMP specifically
 set -euo pipefail
 
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # ---------------------------------------------------------------- settings --
 CORE="${CORE:-3}"                       # an A57 core (0, 3, 4 or 5)
-AUDIO="${AUDIO:-input/input.wav}"       # quote globs: AUDIO='speech/*.wav'
+AUDIO="${AUDIO:-}"                      # empty -> demo/input/input.wav; quote globs: AUDIO='speech/*.wav'
 K_VALUES="${K_VALUES:-1,2,5,10,20,35}"  # K=35 is where GCLST's scaling win shows
 ALGOS="${ALGOS:-}"                      # empty -> jetson_mpe_profile.py's own
                                          # default (all of synth_core.METHODS)
 REPEATS="${REPEATS:-30}"
 ITERS="${ITERS:-200}"
-OUT_PREFIX="${OUT_PREFIX:-jetson_mpe_profiling}"
+OUT_PREFIX="${OUT_PREFIX:-$HERE/jetson_mpe_profiling}"
 PY="${PY:-python3}"
 
 LOG="${OUT_PREFIX}_run.log"
@@ -54,7 +56,7 @@ echo "  core pinned   : $CORE"
 echo "  algos         : ${ALGOS:-(script default: all of METHODS)}"
 echo "  K values      : $K_VALUES"
 echo "  repeats       : $REPEATS   iters/run: $ITERS"
-echo "  audio         : $AUDIO"
+echo "  audio         : ${AUDIO:-(script default: demo/input/input.wav)}"
 uname -srm
 $PY -c "import numpy; print('  numpy', numpy.__version__)"
 
@@ -75,8 +77,8 @@ ALGOS_ARGS=()
 [ -n "$ALGOS" ] && ALGOS_ARGS=(--algos "$ALGOS")
 
 # shellcheck disable=SC2086
-taskset -c "$CORE" $PY jetson_mpe_profile.py \
-    --audio $AUDIO \
+taskset -c "$CORE" $PY "$HERE/jetson_mpe_profile.py" \
+    ${AUDIO:+--audio $AUDIO} \
     "${ALGOS_ARGS[@]}" \
     --k-values "$K_VALUES" \
     --repeats "$REPEATS" \

@@ -33,8 +33,9 @@ torchaudio.load = _load_via_soundfile
 
 N_SUBSET = 20                          # number of LibriSpeech utterances to use
 SUBSET_SEED = 0
-DATA_ROOT = "./librispeech_data"
-OUT_DIR = "./experiment_results"
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_ROOT = os.path.join(REPO_ROOT, "librispeech_data")
+OUT_DIR = os.path.join(REPO_ROOT, "experiment_results")
 DEFAULT_P, DEFAULT_K = 16, 8
 WHISPER_MODEL_NAME = "base"
 N_BOOTSTRAP = 2000                     # resamples for the 95% WER confidence interval

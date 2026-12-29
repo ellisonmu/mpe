@@ -7,13 +7,13 @@ import subprocess
 import numpy as np
 from scipy.signal import resample_poly
 
-from mpe_common import (SR, N_SUBSET, SUBSET_SEED, OUT_DIR, load_subset,
+from mpe_common import (SR, N_SUBSET, SUBSET_SEED, OUT_DIR, REPO_ROOT, load_subset,
                         load_whisper, transcribe, compute_wer, bootstrap_ci)
 
 LPC10_SR = 8000
 LPC10_FRAME = 180   # samples/frame at 8 kHz; a trailing partial frame is dropped
 
-TOOLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "lpc10")
+TOOLS_DIR = os.path.join(REPO_ROOT, "tools", "lpc10")
 
 
 def _tool_path(name):

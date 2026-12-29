@@ -9,7 +9,7 @@ from matplotlib import ticker
 import numpy as np
 
 import sys
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
 from synth_core import FRAME_MS          # torch-free; safe to import for this
 
 ROOT = Path(__file__).resolve().parent
@@ -279,7 +279,7 @@ def print_findings(rows, devices, algos):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description="Plot Jetson MPE profiling summaries.")
     ap.add_argument("--summary", type=Path, nargs="+",
                     default=[ROOT / "jetson_mpe_profiling_summary.csv"],
                     help="one or more summary CSVs; later files override "

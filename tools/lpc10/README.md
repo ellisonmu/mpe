@@ -3,7 +3,7 @@
 `nuke`/`unnuke` are the standard DoD 2400 bps LPC-10 encoder/decoder, built
 from the public-domain reference source (originally released Oct 1993),
 via the C port maintained at <https://github.com/jafingerhut/lpc10>
-(BSD-3-Clause, see `LICENSE`). Used by `lpc10_wer.py` as an external-codec
+(BSD-3-Clause, see `LICENSE`). Used by `pipeline/lpc10_wer.py` as an external-codec
 reference point alongside this project's own MPE algorithms.
 
 - 180 samples/frame, 54 bits/frame (byte-aligned to 7 bytes/frame on disk)
