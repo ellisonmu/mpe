@@ -4,6 +4,8 @@ Code for the paper *Is Joint Re-Orthogonalization Necessary? Excitation Search i
 
 Implements several excitation-search algorithms for multi-pulse LPC (MP, OMP, Comp, LST, GCLST, MPOG - see `pipeline/algorithms.py`), closed-loop frame synthesis (`pipeline/synth_core.py`), and scripts to evaluate them on LibriSpeech by WER, SNR, excitation MSE, and bitrate.
 
+New to LPC? Open [`walkthrough/index.html`](walkthrough/index.html) in a browser for an interactive explanation of the codec, with audio. After cloning, it needs no install or server.
+
 ## Setup
 
 ```bash
@@ -54,6 +56,7 @@ Run any script with `--help` for its full option list.
   - everything else — runnable experiments (sweeps, SNR, MSE, reference codecs)
 - `plots/` — plots built from the CSVs in `experiment_results/`
 - `jetson/` — Jetson TX2 profiler, its plots, run script and offline `wheels/`; imports from `pipeline/`, so copy both to the board
+- `walkthrough/` — interactive explainer; `python walkthrough/check.py` checks its JavaScript against `pipeline/` (needs Node)
 - `demo/` — short audio demo (`python demo/lpc_demo.py`) and its outputs
 - `tools/` — external codec references (e.g. LPC-10)
 - `experiment_results/` — script outputs

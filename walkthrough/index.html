@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Multi-pulse LPC walkthrough</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band hero">
+  <div class="top">
+    <div>
+      <h1>Speech is a source pushed through a filter</h1>
+      <p class="lead">Your vocal folds supply short bursts of energy. Your throat, tongue and lips shape them. Linear predictive coding (LPC) copies that arrangement: an <b class="src">excitation <span class="m">e</span></b> goes into a <b class="fil">filter <span class="m">1/A(z)</span></b>, and speech <span class="m"><b>x̂</b></span> comes out.</p>
+      <p>Multi-pulse LPC makes the excitation cheap: in every 10 ms frame it keeps only <i>K</i> pulses out of 160 possible positions. Play it, then change <i>K</i>.</p>
+      <div class="row" id="plays">
+        <button data-play="x">▶ Original</button><button data-play="e">▶ Excitation only</button><button data-play="y">▶ Coded speech</button>
+        <label><input type="checkbox" id="slow"> Quarter speed</label>
+      </div>
+      <div class="row">
+        <label class="r">Pulses per frame, <i>K</i> <input type="range" id="K" min="1" max="35" value="8"><output id="Ko"></output></label>
+        <label>Search <select id="alg" data-alg></select></label>
+      </div>
+      <p class="read" id="snr" aria-live="polite"></p>
+    </div>
+    <svg viewBox="0 0 440 420" role="img" aria-label="Side view of a head. Pulses start at the vocal folds and travel up the vocal tract to the lips.">
+      <path fill="var(--skin)" d="M92 420C98 372 92 338 74 304C32 226 52 92 150 48C236 10 322 50 334 132C336 146 332 154 336 164C344 184 362 204 368 220C371 230 358 235 346 236C345 244 350 250 353 256C355 262 348 265 341 266L341 284C348 286 352 292 349 299C346 305 340 306 340 312C342 322 343 334 334 346C318 364 282 362 254 364C246 384 248 404 252 420Z"/>
+      <path id="tract" fill="none" stroke="var(--fil)" stroke-width="32" stroke-linecap="round" stroke-linejoin="round" d="M182 392C184 350 178 322 180 292C182 246 214 226 254 236C286 244 306 270 338 275"/>
+      <path fill="none" stroke="var(--src)" stroke-width="9" stroke-linecap="round" d="M160 398L176 390M204 398L188 390"/>
+      <g id="dots" fill="#fff"></g>
+      <g id="waves" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"><path d="M364 258Q374 275 364 292"/><path d="M382 246Q398 275 382 304"/><path d="M400 234Q422 275 400 316"/></g>
+      <text x="214" y="412" fill="var(--ink)" font-size="17" font-weight="600">source</text>
+      <text x="150" y="200" fill="var(--ink)" font-size="17" font-weight="600">filter: vocal tract</text>
+      <text x="372" y="222" fill="var(--ink)" font-size="17" font-weight="600">speech</text>
+    </svg>
+  </div>
+  <div class="flow">
+    <figure class="card"><h3 class="src">Source: excitation e</h3><canvas id="fE"></canvas></figure>
+    <figure class="card"><h3 class="fil">Filter: response of 1/A(z)</h3><canvas id="fF"></canvas></figure>
+    <figure class="card"><h3>Output: speech x̂</h3><canvas id="fX"></canvas></figure>
+  </div>
+  <p class="note" style="margin-top:14px">The head is a schematic; its shape is not computed from the audio. The filter really does change every 10 ms. The sample clip is probably synthetic speech. <button id="mic">Record 3 s of your own voice</button> <button id="reset" hidden>Use the sample clip</button> <span id="micmsg" role="status"></span> Recordings stay in this browser tab.</p>
+</header>
+
+<div id="bar"><div>
+  <button id="prev" aria-label="Previous frame">◀</button>
+  <canvas id="wave" aria-label="Waveform. Click or use the arrow keys to choose a 10 ms frame."></canvas>
+  <button id="next" aria-label="Next frame">▶</button>
+  <span id="where"></span>
+</div></div>
+
+<section class="band" id="coef">
+  <h2>The coefficients say how much of the past to repeat</h2>
+  <p>Everything below follows one 10 ms frame. Pick a different one in the bar above at any time. The filter is just this recursion:</p>
+  <div class="eq"><math display="block"><mrow><mover accent="true"><mi>x</mi><mo stretchy="false">^</mo></mover><mrow><mo>[</mo><mi>n</mi><mo>]</mo></mrow><mo>=</mo><mrow class="src"><mi>e</mi><mrow><mo>[</mo><mi>n</mi><mo>]</mo></mrow></mrow><mo>+</mo><mrow class="fil"><msub><mi>a</mi><mn>1</mn></msub></mrow><mspace width="0.17em"/><mrow><mover accent="true"><mi>x</mi><mo stretchy="false">^</mo></mover><mrow><mo>[</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo>]</mo></mrow></mrow><mrow class="wide"><mo form="infix">+</mo><mrow class="fil"><msub><mi>a</mi><mn>2</mn></msub></mrow><mspace width="0.17em"/><mrow><mover accent="true"><mi>x</mi><mo stretchy="false">^</mo></mover><mrow><mo>[</mo><mi>n</mi><mo>−</mo><mn>2</mn><mo>]</mo></mrow></mrow></mrow><mo>+</mo><mo>⋯</mo><mo>+</mo><mrow class="fil"><msub><mi>a</mi><mi>p</mi></msub></mrow><mspace width="0.17em"/><mrow><mover accent="true"><mi>x</mi><mo stretchy="false">^</mo></mover><mrow><mo>[</mo><mi>n</mi><mo>−</mo><mi>p</mi><mo>]</mo></mrow></mrow></mrow></math></div>
+  <p>Feeding outputs back makes some frequencies ring and others die out. To see which, collect the coefficients into one polynomial:</p>
+  <div class="eq"><math display="block"><mrow><mrow><mi>A</mi><mrow><mo>(</mo><mi>z</mi><mo>)</mo></mrow></mrow><mo>=</mo><mn>1</mn><mo>−</mo><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>p</mi></munderover><mrow class="fil"><msub><mi>a</mi><mi>i</mi></msub></mrow><mspace width="0.17em"/><msup><mi>z</mi><mrow><mo>−</mo><mi>i</mi></mrow></msup></mrow></math></div>
+  <p>Now find where it is zero. Those are the <b>poles</b> of <span class="m">1/A(z)</span>. A pole's angle is the frequency it boosts; the closer it sits to the unit circle, the sharper the boost. Those peaks are the <b>formants</b>, the resonances of the vocal tract.</p>
+  <div class="g13">
+    <figure class="card"><h3>Poles: drag one</h3><canvas id="zp" aria-label="Poles in the z-plane. Left and right arrows choose a pole pair, up and down change its radius, shift with up and down changes its angle."></canvas>
+      <label class="r">Probe frequency <input type="range" id="probe" min="0" max="8000" step="20" value="700"><output id="probeo"></output></label>
+      <p id="proberead" class="read"></p></figure>
+    <div class="stack">
+      <figure class="card"><h3>Envelope <span class="m">|1/A(e<sup>jω</sup>)|</span> over this frame's spectrum</h3><canvas id="env"></canvas><p class="read" id="stable" aria-live="polite"></p></figure>
+      <figure class="card"><h3>Coefficients <span class="m">a<sub>1</sub> … a<sub>16</sub></span>: drag a bar</h3><canvas id="coefs" aria-label="Coefficients. Left and right arrows choose one, up and down change it."></canvas>
+        <div class="row"><button id="coefreset">Reset to this frame</button></div></figure>
+    </div>
+  </div>
+  <p class="point">Move one pole pair and one peak moves. Move one coefficient and <em>every</em> pole moves, sometimes outside the circle, where the output grows forever. So the coefficients are a poor thing to round to a few bits. That is why LSFs exist.</p>
+  <p class="note">The code stores <span class="m">A = [1, −a<sub>1</sub>, …, −a<sub>p</sub>]</span>, so signs there are flipped relative to the paper and this page.</p>
+</section>
+
+<section class="band" id="lsf">
+  <h2>Line spectral frequencies are the same filter, written as angles</h2>
+  <p>Take the coefficients of <span class="m">A(z)</span>, pad with a zero, and make a reversed copy. Add the two and you get <b class="pp"><i>P</i></b>; subtract and you get <b class="qq"><i>Q</i></b>.</p>
+  <div class="eq"><math display="block"><mrow><mrow class="pp"><mi>P</mi><mrow><mo>(</mo><mi>z</mi><mo>)</mo></mrow></mrow><mo>=</mo><mrow><mi>A</mi><mrow><mo>(</mo><mi>z</mi><mo>)</mo></mrow></mrow><mo>+</mo><msup><mi>z</mi><mrow><mo>−</mo><mrow><mo>(</mo><mi>p</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow></mrow></msup><mspace width="0.17em"/><mrow><mi>A</mi><mrow><mo>(</mo><msup><mi>z</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mo>)</mo></mrow></mrow></mrow></math><math display="block"><mrow><mrow class="qq"><mi>Q</mi><mrow><mo>(</mo><mi>z</mi><mo>)</mo></mrow></mrow><mo>=</mo><mrow><mi>A</mi><mrow><mo>(</mo><mi>z</mi><mo>)</mo></mrow></mrow><mo>−</mo><msup><mi>z</mi><mrow><mo>−</mo><mrow><mo>(</mo><mi>p</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow></mrow></msup><mspace width="0.17em"/><mrow><mi>A</mi><mrow><mo>(</mo><msup><mi>z</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mo>)</mo></mrow></mrow></mrow></math><math display="block"><mrow><mrow><mi>A</mi><mrow><mo>(</mo><mi>z</mi><mo>)</mo></mrow></mrow><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mrow><mo>[</mo><mrow class="pp"><mi>P</mi><mrow><mo>(</mo><mi>z</mi><mo>)</mo></mrow></mrow><mo>+</mo><mrow class="qq"><mi>Q</mi><mrow><mo>(</mo><mi>z</mi><mo>)</mo></mrow></mrow><mo>]</mo></mrow></mrow></math></div>
+  <p>Nothing is lost, since averaging them returns <span class="m">A</span>. But <i>P</i> reads the same in both directions and <i>Q</i> flips sign when reversed. For a stable filter, that symmetry puts all their roots exactly <em>on</em> the unit circle, taking turns: P, Q, P, Q. A point on a circle needs only an angle. Ignore the two fixed roots at <span class="m">z = ±1</span> and the mirror images below the axis, and <i>p</i> angles remain: <span class="m"><b>ω</b> = [ω<sub>1</sub> &lt; ω<sub>2</sub> &lt; … &lt; ω<sub>p</sub>]</span>.</p>
+  <div class="g2">
+    <figure class="card"><h3>Building <i>P</i> and <i>Q</i></h3><canvas id="pqbars"></canvas></figure>
+    <figure class="card"><h3>Roots on the unit circle</h3><canvas id="circ"></canvas><p>Dots are the roots of <span class="pp">P</span> and <span class="qq">Q</span>. Faint crosses are the poles from the last section, which sit inside.</p></figure>
+  </div>
+  <h3 class="gap">What the angles look like on the spectrum</h3>
+  <p>Drag a line. Try closing the gap between two neighbours, then opening it.</p>
+  <figure class="card"><canvas id="lsfenv" aria-label="Envelope with LSF lines. Left and right arrows choose a line, up and down move it."></canvas><canvas id="pqmag"></canvas>
+    <div class="row"><button id="lsfreset">Reset to this frame</button><span class="read" id="lsfread" aria-live="polite"></span></div></figure>
+  <p class="gap"><b>Why close pairs make peaks.</b> On the unit circle, the two halves simply add in power:</p>
+  <div class="eq"><math display="block"><mrow><msup><mrow><mo stretchy="false">|</mo><mi>A</mi><mo stretchy="false">|</mo></mrow><mn>2</mn></msup><mo>=</mo><mfrac><mn>1</mn><mn>4</mn></mfrac><mrow><mo>(</mo><msup><mrow><mo stretchy="false">|</mo><mi class="pp">P</mi><mo stretchy="false">|</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mrow><mo stretchy="false">|</mo><mi class="qq">Q</mi><mo stretchy="false">|</mo></mrow><mn>2</mn></msup><mo>)</mo></mrow></mrow></math></div>
+  <p>Each line is a frequency where one of the two is zero. If a <span class="pp">P</span> zero and a <span class="qq">Q</span> zero sit almost together, both terms are small there, so <span class="m">|A|</span> is small and <span class="m">1/|A|</span> is large: a formant. Evenly spaced lines mean a flat envelope.</p>
+  <p class="note">There is a physical reading too. P and Q describe the lossless-tube version of the vocal tract with the glottis fully closed and fully open. The real tract sits between, so its resonances are damped.</p>
+  <h3 class="gap">The same nudge, applied both ways</h3>
+  <div class="row"><label class="r">Which one, <i>i</i> <input type="range" id="ni" min="1" max="16" value="3"><output id="nio"></output></label><label class="r">Nudge <input type="range" id="nd" min="-0.2" max="0.2" step="0.01" value="-0.1"><output id="ndo"></output></label></div>
+  <div class="g2">
+    <figure class="card"><h3>Nudge the angle <span class="m">ω<sub>i</sub></span></h3><canvas id="nl"></canvas><p class="read" id="nlr"></p></figure>
+    <figure class="card"><h3>Nudge the coefficient <span class="m">a<sub>i</sub></span></h3><canvas id="na"></canvas><p class="read" id="nar"></p></figure>
+  </div>
+  <p class="note">The units differ, so compare <em>where</em> things change and whether the filter survives.</p>
+  <p><b>An angle acts where it sits.</b> Moving <span class="m">ω<sub>i</sub></span> mostly changes the envelope around <span class="m">ω<sub>i</sub></span>. It is stopped before it reaches a neighbour, and as long as the order holds, the filter stays stable.</p>
+  <p><b>A coefficient acts on the peaks, whichever one you move.</b> Changing <span class="m">a<sub>i</sub></span> by δ changes <span class="m">A</span> by the same amount, δ, at every frequency. That matters most where <span class="m">|A|</span> is already near zero, which is at the formants. Push <span class="m">|A|</span> through zero and the filter is unstable. Over the loud frames of the sample clip, a nudge of +0.05 to a single coefficient did that 43% of the time.</p>
+  <h3 class="gap">Rounding them to <span class="m">b<sub>1</sub></span> bits</h3>
+  <p>The codec stores the gap from the previous rounded angle, <span class="m">ω<sub>i</sub> − ω̂<sub>i−1</sub></span>, using <span class="m">b<sub>1</sub></span> bits, and forces a minimum gap so the order can't break.</p>
+  <figure class="card"><div class="row" style="margin-top:0"><label class="r">Bits per LSF, <span class="m">b<sub>1</sub></span> <input type="range" id="b1" min="2" max="8" value="3"><output id="b1o"></output></label><span class="read" id="b1r"></span></div><canvas id="qfig"></canvas></figure>
+</section>
+
+<section class="band" id="imp">
+  <h2>One pulse in gives h[n]; many pulses in give He</h2>
+  <p>Feed the filter a single 1 followed by zeros. What comes out is the <b>impulse response</b> <span class="m">h[n]</span>. The first output is 1, and after that it is only the recursion repeating its own past.</p>
+  <figure class="card"><canvas id="rec"></canvas><div class="row"><button id="recplay">▶ Run</button><label class="r">Sample <i>n</i> <input type="range" id="recn" min="0" max="159" value="24"><output id="recno"></output></label></div><p class="read" id="recread"></p></figure>
+  <p class="gap">The filter is linear and does not change within the frame. A pulse at position <i>j</i> therefore gives the same <i>h</i>, started <i>j</i> samples later and scaled by the pulse's height. Put every shifted copy side by side and you have the matrix <b class="fil m">H</b>: column <i>j</i> is "what a pulse at <i>j</i> would sound like". It is lower-triangular because nothing comes out before the pulse goes in.</p>
+  <figure class="card"><h3>Click or drag in <span class="src m"><b>e</b></span> to place pulses</h3>
+    <canvas id="he" aria-label="Excitation. Left and right arrows move the cursor, up and down change the pulse, Delete removes it."></canvas><canvas id="hH"></canvas><canvas id="hy"></canvas>
+    <div class="row"><button id="hclear">Clear</button><button id="hload">Use this frame's coded pulses</button><label><input type="checkbox" id="hzi"> Add ringing from the previous frame, <span class="m">ĥ<sub>zi</sub></span></label></div>
+    <p>Top: <span class="src m"><b>e</b></span>. Middle: <span class="fil m"><b>H</b></span>, with time running down and the columns in use marked. Bottom: thin lines are the scaled columns, the thick line is their sum <span class="m"><b>He</b></span>, and grey is the real speech.</p></figure>
+  <p class="gap">The previous frame's sound has not finished when this one starts. That leftover is the zero-input response <span class="m">ĥ<sub>zi</sub></span>. The codec subtracts it first, so the pulses only have to explain what is new.</p>
+  <p class="note">This section and the next use the rounded filter <span class="m">Â</span>, as the code does: the encoder searches with exactly the filter the decoder will have.</p>
+</section>
+
+<section class="band" id="weight">
+  <h2>The weighting filter shapes the error, not the excitation</h2>
+  <p>With a few pulses there is always some <b class="er">error</b> left. Plain least squares cares only about its total energy. The weighting filter changes which frequencies count:</p>
+  <div class="eq"><math display="block"><mrow><msub><mi>W</mi><mi>γ</mi></msub><mrow><mo>(</mo><mi>z</mi><mo>)</mo></mrow><mo>=</mo><mfrac><mrow><mi>A</mi><mrow><mo>(</mo><mi>z</mi><mo>)</mo></mrow></mrow><mrow><mi>A</mi><mrow><mo>(</mo><mi>z</mi><mo>/</mo><mi>γ</mi><mo>)</mo></mrow></mrow></mfrac></mrow></math><math display="block"><mrow><mi>𝐖</mi><mspace width="0.17em"/><munder><munder accentunder="true"><mrow><mo>(</mo><mi>𝐱</mi><mo>−</mo><msub><mover accent="true"><mi>𝐡</mi><mo stretchy="false">^</mo></mover><mi>zi</mi></msub><mo>−</mo><mi class="fil">𝐇</mi><mi class="src">𝐞</mi><mo>)</mo></mrow><mo stretchy="true">⏟</mo></munder><mrow class="er"><mtext>error</mtext></mrow></munder><mo>=</mo><munder><munder accentunder="true"><mrow><mi>𝐖</mi><msup><mi>𝐱</mi><mo>′</mo></msup></mrow><mo stretchy="true">⏟</mo></munder><msub><mi>𝐱</mi><mi>w</mi></msub></munder><mo>−</mo><munder><munder accentunder="true"><mrow><mi>𝐖</mi><mi class="fil">𝐇</mi></mrow><mo stretchy="true">⏟</mo></munder><msub><mi class="fil">𝐇</mi><mi>w</mi></msub></munder><mi class="src">𝐞</mi></mrow></math></div>
+  <p>On the left of the second line, <span class="m"><b>W</b></span> acts on the error. Multiply it through (writing <span class="m"><b>x</b>′ = <b>x</b> − <b>ĥ</b><sub>zi</sub></span>) and it lands on the target and on <span class="m"><b>H</b></span>. So weighting both is how the error gets weighted; it is one operation, not two. <b><span class="src m">e</span> itself is never filtered</b>, and the decoder never sees <span class="m"><b>W</b></span>. What changes is <em>which</em> pulses win the search, because the score changed.</p>
+  <figure class="card"><label class="r">Weighting, <i>γ</i> <input type="range" id="gam" min="0.5" max="1" step="0.01" value="0.85"><output id="gamo"></output></label></figure>
+  <div class="g2">
+    <figure class="card"><h3>The filters</h3><canvas id="wf"></canvas><p><span class="fil">Blue: envelope <span class="m">1/|A|</span>.</span> Dashed: <span class="m">1/|A(z/γ)|</span>, the same poles pulled inward by γ. <span class="er">Ochre: <span class="m">|W<sub>γ</sub>|</span>, which dips at the formants.</span></p></figure>
+    <figure class="card"><h3>Error left in this frame</h3><canvas id="we"></canvas><p>Grey: speech. <span class="er">Ochre: error with your γ.</span> <span class="qq">Dotted: error with γ = 1 (no weighting).</span></p></figure>
+  </div>
+  <figure class="card gap"><h3>Which pulses the search chose</h3><canvas id="wp"></canvas><p class="read" id="wr"></p>
+    <div class="row"><button data-play="err">▶ Error, your γ</button><button data-play="err1">▶ Error, γ = 1</button><button data-play="y">▶ Coded speech, your γ</button><button data-play="y1">▶ Coded speech, γ = 1</button></div></figure>
+  <p class="point">Where <span class="m">|W<sub>γ</sub>|</span> is small, error is cheap. That pushes error toward the formants, where loud speech covers it, and away from the quiet regions, where a listener would hear it and where the log in an ASR front end would magnify it.</p>
+  <p class="note">You might expect γ = 1 to give the best plain SNR, since it targets total error directly. It need not: the search is greedy, and weighting also shortens the columns of <b>H</b><sub>w</sub>, so they overlap less. On the sample clip with GCT and <i>K</i> = 20, γ = 0.85 gives 12.2 dB against 9.5 dB for γ = 1, and lowers the error in the quieter half of the spectrum by about 1.3 dB. A single frame is noisy, so try several.</p>
+</section>
+
+<section class="band" id="reg">
+  <h2>Two regressions: one finds the filter, one finds the pulses</h2>
+  <p>Both are least squares: express a target as a weighted sum of columns. They differ in what the columns are and in how many you may use.</p>
+  <div class="g2">
+    <div class="stack">
+      <h3>1. Find <span class="fil m"><b>a</b></span>: predict speech from its own past</h3>
+      <div class="eq"><math display="block"><mrow><mi>𝐱</mi><mo>=</mo><mi>𝐗</mi><mi class="fil">𝐚</mi><mo>+</mo><mi class="src">𝐞</mi></mrow></math><math display="block"><mrow><munder><mo movablelimits="false">min</mo><mi class="fil">𝐚</mi></munder><msup><mrow><mo stretchy="false">‖</mo><mi>𝐱</mi><mo>−</mo><mi>𝐗</mi><mi class="fil">𝐚</mi><mo stretchy="false">‖</mo></mrow><mn>2</mn></msup></mrow></math></div>
+      <p>Column <i>i</i> of <span class="m"><b>X</b></span> is <span class="m"><b>x</b></span> delayed by <i>i</i> samples. There are 176 equations and only <i>p</i> unknowns, so the fit is never perfect. What it can't predict is <span class="src m"><b>e</b></span>.</p>
+      <figure class="card"><canvas id="r1"></canvas><label class="r">Order <i>p</i> <input type="range" id="rp" min="1" max="24" value="16"><output id="rpo"></output></label></figure>
+      <figure class="card"><h3>Prediction error left at each order</h3><canvas id="r1e"></canvas><p class="read" id="r1r"></p></figure>
+      <p>Setting the gradient to zero gives the normal equations:</p>
+      <div class="eq"><math display="block"><mrow><msup><mi>𝐗</mi><mo>⊤</mo></msup><mi>𝐗</mi><mi class="fil">𝐚</mi><mo>=</mo><msup><mi>𝐗</mi><mo>⊤</mo></msup><mi>𝐱</mi></mrow></math></div>
+      <p>With the frame padded by zeros, <span class="m"><b>X</b>ᵀ<b>X</b></span> is the autocorrelation matrix, constant along each diagonal. Levinson-Durbin uses that structure to solve it in <span class="m">O(p²)</span>, and gets every lower order on the way.</p>
+    </div>
+    <div class="stack">
+      <h3>2. Find <span class="src m"><b>e</b></span>: rebuild speech from a few pulses</h3>
+      <div class="eq"><math display="block"><mrow><msub><mi>𝐱</mi><mi>w</mi></msub><mo>≈</mo><msub><mi class="fil">𝐇</mi><mi>w</mi></msub><mi class="src">𝐞</mi></mrow></math><math display="block"><mrow><munder><mo movablelimits="false">min</mo><mi class="src">𝐞</mi></munder><msup><mrow><mo stretchy="false">‖</mo><msub><mi>𝐱</mi><mi>w</mi></msub><mo>−</mo><msub><mi class="fil">𝐇</mi><mi>w</mi></msub><mi class="src">𝐞</mi><mo stretchy="false">‖</mo></mrow><mn>2</mn></msup><mspace width="1em"/><mtext>with</mtext><mspace width="0.5em"/><msub><mrow><mo stretchy="false">‖</mo><mi class="src">𝐞</mi><mo stretchy="false">‖</mo></mrow><mn>0</mn></msub><mo>≤</mo><mi>K</mi></mrow></math></div>
+      <p>Column <i>j</i> of <span class="m"><b>H</b><sub>w</sub></span> is a pulse at <i>j</i>, heard through the weighted filter. There are 160 equations and 160 unknowns, but you may use only <i>K</i> of them. Choosing <em>which</em> is the search.</p>
+      <figure class="card"><canvas id="r2"></canvas><div class="row"><label>Search <select id="alg2" data-alg></select></label><label class="r">Pulses so far <input type="range" id="rk" min="0" max="35" value="4"><output id="rko"></output></label></div></figure>
+      <figure class="card"><h3>What it looks at to pick the next pulse</h3><canvas id="r2c"></canvas><p class="read" id="r2r"></p></figure>
+      <figure class="card"><h3>Weighted error after each pulse</h3><canvas id="r2e"></canvas></figure>
+    </div>
+  </div>
+  <div class="scroll gap"><table><thead><tr><th>Search</th><th>How it picks the next position</th><th>How it sets the heights</th></tr></thead><tbody>
+    <tr><td><b>NT</b></td><td>The largest correlations with the target, all at once. Neighbours that explain the same thing all get picked.</td><td>Least squares once, at the end</td></tr>
+    <tr><td><b>GCT</b></td><td>After each pick, subtracts that pulse's overlap from the correlations. Earlier heights stay fixed while searching.</td><td>Least squares once, at the end</td></tr>
+    <tr><td><b>MP</b></td><td>Largest correlation with what is left over. May return to the same position.</td><td>One at a time, never revised together</td></tr>
+    <tr><td><b>OMP</b></td><td>Largest correlation with what is left over, after refitting all the heights.</td><td>Least squares after every pick</td></tr></tbody></table></div>
+  <p class="point">The link: <span class="src m"><b>e</b></span> is the <em>leftover</em> of the first problem and the <em>unknown</em> of the second. Regression 1 finds the filter that leaves as little as possible to explain. Regression 2 explains it with <i>K</i> pulses.</p>
+  <p>Without the limit on <i>K</i>, the second problem is not much of a search. <span class="m"><b>H</b><sub>w</sub></span> is square with ones on its diagonal, so it can always be inverted and the fit is exact. That excitation is what you get by running the target backwards through the filter: a dense residual with a value at all 160 positions. The sparsity limit is what makes the problem hard, and is the reason there are several algorithms to compare.</p>
+</section>
+
+<section class="band" id="map">
+  <h2>Back to the paper</h2>
+  <p>This is the block diagram from Fig. 1. Select a block to jump to its section.</p>
+  <div class="scroll"><svg id="fig1" viewBox="0 0 1130 470" role="group" aria-label="Encoder and decoder block diagram"></svg></div>
+  <h3>Why Ĥ goes back to the encoder</h3>
+  <p>The weighting filter uses <span class="m"><b>Ĥ</b></span>, built from the rounded coefficients <span class="m"><b>â</b></span>, not the unrounded ones that LPC analysis produced. The reason is that <span class="m"><b>â</b></span> is all the decoder ever receives. When the encoder searches with the same filter, the pulses it picks also make up for the rounding error in the filter. If it searched with the unrounded one, it would pick pulses for a filter the decoder doesn't have. On the sample clip with GCT and <i>K</i> = 20, that costs a lot: 5.7 dB SNR instead of 12.2 dB.</p>
+  <p>One thing the diagram doesn't show: the code also multiplies each coefficient <span class="m">â<sub>i</sub></span> by <span class="m">0.994<sup>i</sup></span>. This moves every pole slightly toward the center, to 0.994 of its radius, and widens each formant by about 31 Hz. It is a safety margin: rounding can push two LSFs very close together, which makes a very sharp peak that rings for a long time.</p>
+  <div class="scroll"><table><thead><tr><th>Symbol</th><th>Meaning</th><th>In the code</th></tr></thead><tbody id="sym"></tbody></table></div>
+  <p class="note gap">All numbers on this page are computed live by a JavaScript port of <code>pipeline/</code>. <code>python walkthrough/check.py</code> confirms the two agree.</p>
+</section>
+<script src="js/clip.js"></script><script src="js/dsp.js"></script><script src="js/plot.js"></script><script src="js/audio.js"></script><script src="js/sections.js"></script>
+</body>
+</html>
